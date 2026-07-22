@@ -1,0 +1,29 @@
+name: Review overdue ping (TEST)
+on:
+  workflow_dispatch:
+    inputs:
+      cutoff_days: { required: false, default: '0' }
+permissions: {pull-requests: write, contents: read}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    env: {CUTOFF_DAYS: '${{ github.event.inputs.cutoff_days }}'}
+    steps:
+      - id: cutoff
+        run: echo "cutoff=$(date -u -d "${CUTOFF_DAYS} days ago" --iso-8601=seconds)" >> "$GITHUB_OUTPUT"
+      - id: list
+        env: {GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}', CUTOFF: '${{ steps.cutoff.outputs.cutoff }}'}
+        run: |
+          set -euo pipefail
+          QUERY="is:open is:unmerged updated:<${CUTOFF} -label:hold -label:wip -label:review:needs-plan"
+          echo "QUERY=${QUERY}"
+          PRS=$(gh pr list --repo "${{ github.repository }}" --search "${QUERY}" --json number,title,url,author,reviewRequests --limit 100)
+          MATCHED=$(echo "${PRS}" | jq -c '[.[] | select((.reviewRequests // [])|length > 0)]')
+          echo "matched_numbers=$(echo "${MATCHED}"|jq -r '[.[].number]|join(","))" >> "$GITHUB_OUTPUT"
+          echo "=== matched (reviewRequests>=1) ==="; echo "${MATCHED}" | jq -r '.[] | "\(.number) reviewers=\(.reviewRequests|map(.login)|join(","))"'
+          { echo "prs<<EOF"; echo "${MATCHED}"; echo "EOF"; } >> "$GITHUB_OUTPUT"
+      - id: collect
+        if: steps.list.outputs.matched_numbers != ''
+        env: {GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}'}
+        run: |
+          for url in $(echo '${{ steps.list.outputs.prs }}' | jq -r '.[].url'); do gh pr edit "$url" --add-label 'review:overdue-3d' || true; done
