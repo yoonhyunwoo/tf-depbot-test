@@ -17,13 +17,18 @@ jobs:
           set -euo pipefail
           QUERY="is:open is:unmerged updated:<${CUTOFF} -label:hold -label:wip -label:review:needs-plan"
           echo "QUERY=${QUERY}"
-          PRS=$(gh pr list --repo "${{ github.repository }}" --search "${QUERY}" --json number,title,url,author,reviewRequests --limit 100)
-          MATCHED=$(echo "${PRS}" | jq -c '[.[] | select((.reviewRequests // [])|length > 0)]')
-          echo "matched_numbers=$(echo "${MATCHED}"|jq -r '[.[].number]|join(","))" >> "$GITHUB_OUTPUT"
-          echo "=== matched (reviewRequests>=1) ==="; echo "${MATCHED}" | jq -r '.[] | "\(.number) reviewers=\(.reviewRequests|map(.login)|join(","))"'
-          { echo "prs<<EOF"; echo "${MATCHED}"; echo "EOF"; } >> "$GITHUB_OUTPUT"
+          gh pr list --repo "${{ github.repository }}" --search "${QUERY}" --json number,url,reviewRequests --limit 100 > /tmp/prs.json
+          jq -c '[.[] | select((.reviewRequests // []) | length > 0)]' /tmp/prs.json > /tmp/matched.json
+          NUMS=$(jq -r '[.[].number] | join(",")' /tmp/matched.json)
+          echo "matched_numbers=${NUMS}" >> "$GITHUB_OUTPUT"
+          echo "=== matched PR numbers ==="
+          jq -r '.[].number' /tmp/matched.json
+          cp /tmp/matched.json "$RUNNER_TEMP/matched.json"
       - id: collect
         if: steps.list.outputs.matched_numbers != ''
         env: {GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}'}
         run: |
-          for url in $(echo '${{ steps.list.outputs.prs }}' | jq -r '.[].url'); do gh pr edit "$url" --add-label 'review:overdue-3d' || true; done
+          set -euo pipefail
+          for url in $(jq -r '.[].url' "$RUNNER_TEMP/matched.json"); do
+            gh pr edit "$url" --add-label 'review:overdue-3d' || true
+          done
