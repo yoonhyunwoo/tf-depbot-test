@@ -2,7 +2,11 @@ version: 2
 updates:
   - package-ecosystem: "terraform"
     directories:
-      - "/terraform/**"
+      - "/terraform/*"
+      - "/terraform/*/*"
+      - "/terraform/*/*/*"
+      - "/terraform/*/*/*/*"
+      - "/terraform/*/*/*/*/*"
     schedule:
       interval: "daily"
     open-pull-requests-limit: 10
