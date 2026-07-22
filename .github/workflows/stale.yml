@@ -1,0 +1,23 @@
+name: Mark stale PRs (TEST)
+on:
+  workflow_dispatch: {}
+permissions:
+  issues: write
+  pull-requests: write
+  contents: read
+jobs:
+  stale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@v10
+        with:
+          days-before-pr-stale: 0
+          days-before-pr-close: -1
+          days-before-issue-stale: 0
+          days-before-issue-close: -1
+          stale-pr-label: 'review:stale'
+          stale-pr-message: '⚠️ TEST: marked stale (days-before-pr-stale:0).'
+          exempt-pr-labels: 'hold'
+          exempt-draft-pr: true
+          operations-per-run: 100
+          debug-only: false
